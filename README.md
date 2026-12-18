@@ -50,4 +50,6 @@ npm run build
 | [src/main.tsx](src/main.tsx) 和 [DESIGN.md](DESIGN.md) | React 入口、视觉设计和桌面验证边界 |
 | [tests/](tests/) 和 [package.json](package.json) | Node 测试、构建和本地打包命令 |
 
-[项目清单](package.json)将许可证标记为 MIT，仓库目前没有单独的许可证文本。
+## 许可证
+
+本项目采用 [MIT License](LICENSE) 开源。
