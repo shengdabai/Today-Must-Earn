@@ -17,6 +17,17 @@ export function FutureSelf({ fish }: { fish: FishEvent | null }) {
   // 卸载时清掉自动关闭 timer,避免对已卸载组件 setState(修审查 L2)
   useEffect(() => () => { if (hideTimer.current) clearTimeout(hideTimer.current) }, [])
 
+  // 支持按 Escape 关闭浮层
+  useEffect(() => {
+    if (!msg || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return
+      if (event.key === 'Escape') setMsg(null)
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [msg])
+
   // 摸鱼时,有 50% 概率叫未来的自己出来补刀(避免和吐槽同时太吵)
   useEffect(() => {
     if (fish && Math.random() < 0.5) {
@@ -41,9 +52,14 @@ export function FutureSelf({ fish }: { fish: FishEvent | null }) {
 
   if (!msg) return null
   return (
-    <div className="toast toast-future no-drag" onClick={() => setMsg(null)}>
-      <div className="from">📨 {msg.from} 给你发来一条消息</div>
-      <div className="body">{msg.text}</div>
-    </div>
+    <button
+      type="button"
+      className="toast toast-future toast-btn no-drag"
+      onClick={() => setMsg(null)}
+      aria-label={`关闭来自${msg.from}的消息提醒`}
+    >
+      <span className="from">📨 {msg.from} 给你发来一条消息（点按或 Esc 关闭）</span>
+      <span className="body">{msg.text}</span>
+    </button>
   )
 }

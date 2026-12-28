@@ -8,6 +8,7 @@ import { LifeSimulator } from './components/LifeSimulator'
 import { Achievements } from './components/Achievements'
 import { MemeWall } from './components/MemeWall'
 import { Settings } from './components/Settings'
+import { EarningsCardModal } from './components/EarningsCardModal'
 import { ACHIEVEMENTS } from './data/achievements'
 import type { Config, FishStatus } from './lib/types'
 
@@ -19,22 +20,67 @@ const STATUS_LABEL: Record<FishStatus, string> = {
 }
 
 export default function App() {
-  const { snapshot, fish, achievementId, clearAchievement } = useAppState()
+  const { snapshot, fish, achievementId, clearAchievement, isLoading, loadError } = useAppState()
   const [showSettings, setShowSettings] = useState(false)
+  const [showShareCard, setShowShareCard] = useState(false)
+  const [storageError, setStorageError] = useState<string | null>(null)
+  const [isOffline, setIsOffline] = useState(
+    () => typeof navigator !== 'undefined' && navigator.onLine === false,
+  )
 
-  // 成就解锁 toast
+  // 监听离线状态（离线时本地计时与战报照常工作，仅提示远端 AI 吐槽自动回退本地）
   useEffect(() => {
-    if (achievementId) {
-      const t = setTimeout(clearAchievement, 6000)
-      return () => clearTimeout(t)
+    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return
+    const onOnline = () => setIsOffline(false)
+    const onOffline = () => setIsOffline(true)
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    return () => {
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+    }
+  }, [])
+
+  // 成就解锁 toast：自动定时关闭 + Escape 键关闭
+  useEffect(() => {
+    if (!achievementId) return
+    const timer = setTimeout(clearAchievement, 6000)
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return
+      if (event.key === 'Escape') clearAchievement()
+    }
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('keydown', handleKeyDown)
+    }
+    return () => {
+      clearTimeout(timer)
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('keydown', handleKeyDown)
+      }
     }
   }, [achievementId, clearAchievement])
 
-  if (!snapshot) {
+  if (loadError) {
     return (
-      <div className="floating drag">
-        <div className="label">启动中…</div>
-        <div className="amount huge mono money">€0.00</div>
+      <div className="floating drag" role="alert">
+        <div className="label danger">初始化失败</div>
+        <div className="text-sm mt-2">{loadError}</div>
+        <button
+          type="button"
+          className="btn no-drag mt-2"
+          onClick={() => window.location.reload()}
+        >
+          重试加载
+        </button>
+      </div>
+    )
+  }
+
+  if (isLoading || !snapshot) {
+    return (
+      <div className="floating drag" aria-busy="true" data-state="loading">
+        <div className="label">正在加载…</div>
+        <div className="amount huge mono money">¥0.00</div>
         <div className="muted text-xs">正在算你今天该赚多少</div>
       </div>
     )
@@ -42,9 +88,23 @@ export default function App() {
 
   const isFishing = snapshot.monitor.status !== 'working'
   const floating = snapshot.config.overlayMode === 'floating'
+  const screenPermDenied = snapshot.monitor.permissionMissing
+  const calendarPermDenied = Boolean(snapshot.diagnostics?.calendarPermissionDenied)
+  const roastError = snapshot.diagnostics?.lastRoastError ?? null
+  const hasNoIncomeGoals =
+    snapshot.config.monthlySalary <= 0 &&
+    snapshot.config.lessonIncome <= 0 &&
+    snapshot.config.dreams.length === 0
 
-  function save(patch: Partial<Config>) {
-    window.money.setConfig(patch)
+  async function save(patch: Partial<Config>) {
+    setStorageError(null)
+    try {
+      await window.money.setConfig(patch)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '保存本地配置失败，请检查磁盘权限。'
+      setStorageError(msg)
+      throw new Error(msg)
+    }
   }
 
   const ach = achievementId ? ACHIEVEMENTS.find((a) => a.id === achievementId) : null
@@ -61,20 +121,40 @@ export default function App() {
     )
   }
 
-  // —— 成就 / 未来的自己 浮层(两种布局共用,分锚点防重叠)——
+  // —— 成就 / 未来的自己 / 每日战报卡片 浮层 ——
   const overlays = (
     <>
       <FutureSelf fish={fish} />
       {ach && (
-        <div className="toast no-drag" onClick={clearAchievement}>
-          <div className="from">🏆 成就解锁</div>
-          <div className="body">
-            <b>{ach.icon} {ach.title}</b> —— {ach.reward}
-          </div>
-        </div>
+        <button
+          type="button"
+          className="toast toast-btn no-drag"
+          onClick={clearAchievement}
+          aria-label={`关闭成就解锁提示：${ach.title}`}
+        >
+          <span className="from">🏆 成就解锁（点按或 Esc 关闭）</span>
+          <span className="body">
+            <b>
+              {ach.icon} {ach.title}
+            </b>{' '}
+            —— {ach.reward}
+          </span>
+        </button>
+      )}
+      {showShareCard && (
+        <EarningsCardModal snapshot={snapshot} onClose={() => setShowShareCard(false)} />
       )}
     </>
   )
+
+  const permissionNoticeText =
+    screenPermDenied && calendarPermDenied
+      ? '权限不足：请在 macOS「系统设置 → 隐私与安全性」开启「屏幕录制」与「日历」权限。'
+      : screenPermDenied
+        ? '无权限（屏幕录制）：请前往 macOS「系统设置 → 隐私与安全性 → 屏幕录制」勾选本应用。'
+        : calendarPermDenied
+          ? '无权限（日历）：请前往 macOS「系统设置 → 隐私与安全性 → 日历」允许读取课程排期。'
+          : null
 
   // —— 悬浮窗布局 ——
   if (floating) {
@@ -85,20 +165,45 @@ export default function App() {
           <span className={`pill ${isFishing ? 'fishing' : 'working'}`}>
             {STATUS_LABEL[snapshot.monitor.status]}
           </span>
-          <span
-            className="muted no-drag icon-btn"
-            onClick={() => setShowSettings(true)}
-            title="设置"
-          >
-            ⚙️
+          <span className="floating-actions no-drag">
+            <button
+              type="button"
+              className="muted no-drag icon-btn"
+              onClick={() => setShowShareCard(true)}
+              title="生成今日战报卡片"
+              aria-label="生成今日战报卡片"
+            >
+              📸
+            </button>
+            <button
+              type="button"
+              className="muted no-drag icon-btn"
+              onClick={() => setShowSettings(true)}
+              title="设置"
+              aria-label="打开设置"
+            >
+              ⚙️
+            </button>
           </span>
         </div>
         <MoneyCounter snapshot={snapshot} size="floating" />
         <div className="roast no-drag">
           <RoastBanner fish={fish} />
         </div>
-        {snapshot.monitor.permissionMissing && (
-          <div className="perm-hint danger no-drag">没给屏幕录制权限,你摸鱼我看不见,但你心里有数</div>
+        {permissionNoticeText && (
+          <div className="perm-hint danger no-drag" role="status" data-state="permission_denied">
+            {permissionNoticeText}
+          </div>
+        )}
+        {(storageError || roastError) && (
+          <div className="perm-hint danger no-drag" role="alert">
+            错误提示：{storageError ?? roastError}
+          </div>
+        )}
+        {isOffline && (
+          <div className="perm-hint muted no-drag" role="status" data-state="offline">
+            离线模式：本地计费正常，吐槽已切换本地库。
+          </div>
         )}
       </div>
     )
@@ -114,21 +219,52 @@ export default function App() {
           <span className={`pill ${isFishing ? 'fishing' : 'working'}`}>
             {STATUS_LABEL[snapshot.monitor.status]}
           </span>
-          {snapshot.monitor.permissionMissing && (
-            <span className="muted text-xs">
-              没给屏幕录制权限,娱乐网站/切屏检测我看不见
+          {isOffline && (
+            <span className="offline-pill" role="status" data-state="offline">
+              离线（本地模式）
             </span>
           )}
-          <button className="btn ghost no-drag" onClick={() => setShowSettings(true)}>
+          <button
+            type="button"
+            className="btn ghost no-drag"
+            onClick={() => setShowShareCard(true)}
+          >
+            📸 分享战报
+          </button>
+          <button
+            type="button"
+            className="btn ghost no-drag"
+            onClick={() => setShowSettings(true)}
+          >
             ⚙️ 设置
           </button>
         </span>
       </div>
 
+      {(permissionNoticeText || storageError || roastError || hasNoIncomeGoals) && (
+        <div className="fs-banners no-drag">
+          {permissionNoticeText && (
+            <div className="perm-banner" role="status" data-state="permission_denied">
+              <span>🔒 {permissionNoticeText}</span>
+            </div>
+          )}
+          {(storageError || roastError) && (
+            <div className="error-banner" role="alert">
+              错误提示：{storageError ?? roastError}
+            </div>
+          )}
+          {hasNoIncomeGoals && (
+            <div className="empty-state" data-state="empty">
+              <span>暂无收入与目标设置：点「⚙️ 设置」一键选 ¥10k / ¥25k / ¥50k 保守现金流里程碑。</span>
+            </div>
+          )}
+        </div>
+      )}
+
       <MoneyCounter snapshot={snapshot} size="fullscreen" />
 
       <div className="fs-side">
-        <WealthProgress snapshot={snapshot} />
+        <WealthProgress snapshot={snapshot} onOpenSettings={() => setShowSettings(true)} />
         <Achievements snapshot={snapshot} />
         <MemeWall />
       </div>
