@@ -21,7 +21,7 @@ export function WealthProgress({
       <h3>💰 财富进度条 · 梦想还有多远</h3>
       {visibleDreams.length === 0 ? (
         <div className="empty-state" data-state="empty">
-          <p className="text-sm">暂无有效梦想目标（空状态）。</p>
+          <p className="text-sm">还没有设置梦想目标。</p>
           <p className="muted text-xs mt-1">
             先去设置一个保守现金流里程碑或梦想金额，进度条才会开始追踪。
           </p>
@@ -55,7 +55,7 @@ export function WealthProgress({
           })}
           {validDreams.length > MAX_DISPLAY_DREAMS && (
             <div className="muted text-xs mt-1">
-              仅展示前 {MAX_DISPLAY_DREAMS} 项（上限 limit={MAX_DISPLAY_DREAMS}）
+              共 {validDreams.length} 项梦想，当前展示前 {MAX_DISPLAY_DREAMS} 项。
             </div>
           )}
         </>

@@ -33,6 +33,7 @@ let lifetimeEarned = 0
 let lifetimeLessonIncome = 0
 let lessonsToday = 0
 let calendarPermissionDenied = false
+let calendarError: string | null = null
 let lastRoastError: string | null = null
 let monitorState: AppSnapshot['monitor'] = {
   status: 'working', idleSec: 0, activeApp: '启动中', switchCount: 0, permissionMissing: false,
@@ -221,6 +222,7 @@ async function tick() {
       workMode,
       diagnostics: {
         calendarPermissionDenied,
+        calendarError,
         lastRoastError,
       },
     }
@@ -301,12 +303,20 @@ async function refreshCalendar() {
   if (request !== calendarRequest || context !== calendarContext(getConfig().lessonKeyword)) return
   if (result.available) {
     calendarPermissionDenied = false
+    calendarError = null
     lessonsToday = result.lessons
     lifetimeLessonIncome = recordLessonIncome(
       new Date().toLocaleDateString('en-CA'), lessonsToday * getConfig().lessonIncome,
     )
-  } else {
+  } else if (result.reason === 'permission_denied') {
     calendarPermissionDenied = true
+    calendarError = null
+  } else if (result.reason === 'timeout') {
+    calendarPermissionDenied = false
+    calendarError = '读取 Apple 日历超时，已沿用今日上次成功记录。'
+  } else {
+    calendarPermissionDenied = false
+    calendarError = '读取 Apple 日历脚本异常，已沿用今日上次成功记录。'
   }
 }
 
@@ -323,6 +333,7 @@ function buildSnapshot(): AppSnapshot {
     workMode,
     diagnostics: {
       calendarPermissionDenied,
+      calendarError,
       lastRoastError,
     },
   }

@@ -10,21 +10,29 @@ export function EarningsCardModal({
   onClose: () => void
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const [canvasReady, setCanvasReady] = useState(false)
   const [exportStatus, setExportStatus] = useState<'idle' | 'loading' | 'saved' | 'error'>('idle')
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const model = useMemo(() => buildEarningsCardModel(snapshot), [snapshot])
 
   useEffect(() => {
     const canvas = canvasRef.current
-    if (!canvas) return
+    if (!canvas) {
+      setCanvasReady(false)
+      return
+    }
     const ok = renderEarningsCardToCanvas(canvas, model)
+    setCanvasReady(ok)
     if (!ok) {
       setExportStatus('error')
-      setErrorMessage('本地画布初始化失败，请重试。')
+      setErrorMessage('本地画布初始化失败，无法导出 PNG，请关闭后重试。')
+    } else {
+      setErrorMessage(null)
     }
   }, [model])
 
   useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing || event.keyCode === 229) return
       if (event.key === 'Escape') {
@@ -37,9 +45,9 @@ export function EarningsCardModal({
 
   function handleExportPng() {
     const canvas = canvasRef.current
-    if (!canvas) {
+    if (!canvas || !canvasReady) {
       setExportStatus('error')
-      setErrorMessage('战报画布尚未准备好，请重新打开。')
+      setErrorMessage('战报画布尚未就绪，暂不能导出 PNG。')
       return
     }
     setExportStatus('loading')
@@ -58,6 +66,8 @@ export function EarningsCardModal({
       setErrorMessage(err instanceof Error ? err.message : 'PNG 导出失败，请检查本地保存权限。')
     }
   }
+
+  const exportDisabled = !canvasReady || exportStatus === 'loading'
 
   return (
     <div
@@ -111,7 +121,7 @@ export function EarningsCardModal({
             type="button"
             className="btn"
             onClick={handleExportPng}
-            disabled={exportStatus === 'loading'}
+            disabled={exportDisabled}
             aria-busy={exportStatus === 'loading'}
           >
             {exportStatus === 'loading' ? '正在导出 PNG…' : '导出 PNG 战报'}

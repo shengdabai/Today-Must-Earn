@@ -387,6 +387,7 @@ body {
   box-shadow: var(--shadow-toast);
 }
 .share-modal-header { margin-bottom: var(--space-3); }
+.share-modal-header .btn { flex: none; white-space: nowrap; }
 .share-modal-title { font-size: var(--text-xl); line-height: 1.35; }
 .share-canvas-wrap {
   background: var(--color-bg);

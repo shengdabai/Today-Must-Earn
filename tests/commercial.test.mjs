@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { hookRuntime, loadTypeScript } from './helpers/runtime.mjs'
+import { hookRuntime, loadTypeScript, settle } from './helpers/runtime.mjs'
 
 const format = loadTypeScript('src/lib/format.ts')
 const commercial = loadTypeScript('src/lib/commercial.ts', {
@@ -274,5 +274,150 @@ test('Settings protects CJK IME composition on Enter/Escape and switches milesto
   assert.equal(saved[0].monthlySalary, 50000)
   assert.equal(saved[0].currency, '¥')
   assert.equal(closed, 1)
+  hooks.unmount()
+})
+
+test('countLessonsToday distinguishes permission_denied, timeout, error, and ok', async () => {
+  function runCalendar(error, stdout = '', stderr = '') {
+    const { countLessonsToday } = loadTypeScript('electron/calendar.ts', {
+      'node:child_process': {
+        execFile(_cmd, _args, _opts, cb) {
+          cb(error, stdout, stderr)
+        },
+      },
+    })
+    return countLessonsToday('中文课')
+  }
+
+  const okRes = await runCalendar(null, '中文课 1\n内部会议\n')
+  assert.deepEqual(
+    { lessons: okRes.lessons, available: okRes.available, reason: okRes.reason },
+    { lessons: 1, available: true, reason: 'ok' },
+  )
+
+  const permErr = new Error('Command failed')
+  const permRes = await runCalendar(
+    permErr,
+    '',
+    'execution error: Not authorized to send Apple events to Calendar. (-1743)',
+  )
+  assert.equal(permRes.available, false)
+  assert.equal(permRes.reason, 'permission_denied')
+
+  const timeoutErr = Object.assign(new Error('Process killed'), { killed: true, signal: 'SIGTERM' })
+  const timeoutRes = await runCalendar(timeoutErr, '', '')
+  assert.equal(timeoutRes.available, false)
+  assert.equal(timeoutRes.reason, 'timeout')
+
+  const scriptErr = new Error('Calendar app syntax failure')
+  const scriptRes = await runCalendar(scriptErr, '', 'syntax error: expected end of line')
+  assert.equal(scriptRes.available, false)
+  assert.equal(scriptRes.reason, 'error')
+})
+
+test('EarningsCardModal disables Export PNG when canvas 2D context fails', () => {
+  const hooks = hookRuntime()
+  const brokenCanvas = { width: 0, height: 0, getContext: () => null }
+  let memoizedModel
+  const reactWithCanvas = {
+    ...hooks.react,
+    useMemo(fn) {
+      memoizedModel ??= fn()
+      return memoizedModel
+    },
+    useRef() {
+      return hooks.react.useRef(brokenCanvas)
+    },
+  }
+  const { EarningsCardModal } = loadTypeScript('src/components/EarningsCardModal.tsx', {
+    react: reactWithCanvas,
+    '../lib/commercial': commercial,
+  })
+  const snapshot = {
+    config: commercial.applyMilestonePreset(BASE_CONFIG, 'breakeven'),
+    monitor: { status: 'working', idleSec: 0, activeApp: 'Code', switchCount: 0, permissionMissing: false },
+    workMode: true,
+    unlockedAchievements: [],
+    earnings: {
+      perMinute: 1, perSecond: 0.01, salaryEarnedToday: 200, lessonsToday: 0,
+      lessonIncomeToday: 0, totalToday: 200, focusMinutes: 60, todayTarget: 454, lifetimeTotal: 1000,
+    },
+  }
+
+  hooks.render(() => EarningsCardModal({ snapshot, onClose: () => {} }))
+  const tree = hooks.flush()
+  const exportBtn = findElements(tree, 'button').find((b) => String(b.props.children).includes('导出 PNG'))
+  assert.ok(exportBtn, 'expected Export PNG button')
+  assert.equal(exportBtn.props.disabled, true, 'Export PNG must stay disabled when canvas init fails')
+  const alertBanner = findElements(tree, 'div').find((d) => d.props.role === 'alert')
+  assert.ok(alertBanner, 'expected alert error banner on canvas init failure')
+  hooks.unmount()
+})
+
+test('Settings rolls back overlayMode on IPC failure and protects dirty draft on first Escape', async () => {
+  const hooks = hookRuntime()
+  const reactWithMemo = { ...hooks.react, useMemo: (fn) => fn() }
+  let closed = 0
+
+  const { Settings } = loadTypeScript(
+    'src/components/Settings.tsx',
+    {
+      react: reactWithMemo,
+      '../lib/commercial': commercial,
+      '../lib/format': format,
+    },
+    {
+      window: {
+        money: {
+          setOverlayMode: async () => {
+            throw new Error('IPC window switch failed')
+          },
+          setWorkMode: async () => {},
+        },
+      },
+    },
+  )
+
+  hooks.render(() =>
+    Settings({
+      config: { ...BASE_CONFIG, overlayMode: 'fullscreen' },
+      workMode: true,
+      onSave: async () => {},
+      onClose: () => {
+        closed++
+      },
+    }),
+  )
+
+  let tree = hooks.flush()
+  const floatingBtn = findElements(tree, 'button').find((b) => b.props.children === '悬浮窗')
+  assert.ok(floatingBtn)
+  floatingBtn.props.onClick()
+  await settle()
+  tree = hooks.flush()
+
+  // Must rollback overlayMode back to 'fullscreen' and show an alert error
+  const fullscreenBtnAfter = findElements(tree, 'button').find((b) => b.props.children === '全屏大字报')
+  assert.equal(fullscreenBtnAfter.props.className.trim(), 'btn')
+  const errBanner = findElements(tree, 'div').find((d) => d.props.role === 'alert')
+  assert.ok(errBanner)
+  assert.match(String(errBanner.props.children), /IPC window switch failed/)
+
+  // Dirty draft: first Escape prompts confirmation without closing; second Escape closes
+  const salaryInput = findElements(tree, 'input').find((inp) => inp.props.id === 'cfg-salary')
+  salaryInput.props.onChange({ target: { value: '18888' } })
+  tree = hooks.flush()
+  findElements(tree, 'input').find((inp) => inp.props.id === 'cfg-salary').props.onKeyDown({
+    key: 'Escape',
+    nativeEvent: { isComposing: false },
+  })
+  tree = hooks.flush()
+  assert.equal(closed, 0, 'first Escape on dirty draft must confirm instead of silently discarding')
+
+  findElements(tree, 'input').find((inp) => inp.props.id === 'cfg-salary').props.onKeyDown({
+    key: 'Escape',
+    nativeEvent: { isComposing: false },
+  })
+  assert.equal(closed, 1, 'second Escape confirms discard and closes Settings')
   hooks.unmount()
 })

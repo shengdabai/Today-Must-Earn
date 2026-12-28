@@ -90,7 +90,9 @@ export default function App() {
   const floating = snapshot.config.overlayMode === 'floating'
   const screenPermDenied = snapshot.monitor.permissionMissing
   const calendarPermDenied = Boolean(snapshot.diagnostics?.calendarPermissionDenied)
+  const calendarError = snapshot.diagnostics?.calendarError ?? null
   const roastError = snapshot.diagnostics?.lastRoastError ?? null
+  const activeErrorMessage = storageError ?? calendarError ?? roastError
   const hasNoIncomeGoals =
     snapshot.config.monthlySalary <= 0 &&
     snapshot.config.lessonIncome <= 0 &&
@@ -195,9 +197,9 @@ export default function App() {
             {permissionNoticeText}
           </div>
         )}
-        {(storageError || roastError) && (
+        {activeErrorMessage && (
           <div className="perm-hint danger no-drag" role="alert">
-            错误提示：{storageError ?? roastError}
+            错误提示：{activeErrorMessage}
           </div>
         )}
         {isOffline && (
@@ -241,16 +243,16 @@ export default function App() {
         </span>
       </div>
 
-      {(permissionNoticeText || storageError || roastError || hasNoIncomeGoals) && (
+      {(permissionNoticeText || activeErrorMessage || hasNoIncomeGoals) && (
         <div className="fs-banners no-drag">
           {permissionNoticeText && (
             <div className="perm-banner" role="status" data-state="permission_denied">
               <span>🔒 {permissionNoticeText}</span>
             </div>
           )}
-          {(storageError || roastError) && (
+          {activeErrorMessage && (
             <div className="error-banner" role="alert">
-              错误提示：{storageError ?? roastError}
+              错误提示：{activeErrorMessage}
             </div>
           )}
           {hasNoIncomeGoals && (

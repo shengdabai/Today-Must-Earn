@@ -44,6 +44,7 @@ export interface EarningsState {
 
 export interface AppDiagnostics {
   calendarPermissionDenied: boolean
+  calendarError: string | null
   lastRoastError: string | null
 }
 
