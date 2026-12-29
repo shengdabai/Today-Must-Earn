@@ -32,6 +32,9 @@ let focusSeconds = 0
 let lifetimeEarned = 0
 let lifetimeLessonIncome = 0
 let lessonsToday = 0
+let calendarPermissionDenied = false
+let calendarError: string | null = null
+let lastRoastError: string | null = null
 let monitorState: AppSnapshot['monitor'] = {
   status: 'working', idleSec: 0, activeApp: '启动中', switchCount: 0, permissionMissing: false,
 }
@@ -217,12 +220,20 @@ async function tick() {
       earnings,
       unlockedAchievements: list.map((a) => a.id),
       workMode,
+      diagnostics: {
+        calendarPermissionDenied,
+        calendarError,
+        lastRoastError,
+      },
     }
     win?.webContents.send('money:snapshot', snapshot)
 
     // AI 可等待 8 秒,不能持有采样锁或把这段摸鱼时间计入下一次专注。
     void maybeFishCaught(state.status, earnings.perMinute, state)
-      .catch((err) => console.error('[roast]', err))
+      .catch((err) => {
+        lastRoastError = err instanceof Error ? err.message : '吐槽生成失败'
+        console.error('[roast]', err)
+      })
   } finally {
     ticking = false
   }
@@ -240,6 +251,7 @@ async function maybeFishCaught(
 ) {
   if (status === 'working' || !workMode) {
     lastFishStatus = ''
+    lastRoastError = null
     fishGeneration++
     return
   }
@@ -260,8 +272,12 @@ async function maybeFishCaught(
       count: state.switchCount,
     })
     if (generation === fishGeneration && workMode && !suspended && monitorState.status === status) {
+      lastRoastError = null
       win?.webContents.send('money:fish', { status, roast })
     }
+  } catch (err) {
+    lastRoastError = err instanceof Error ? err.message : '吐槽服务暂不可用，已切换本地兜底'
+    throw err
   } finally {
     roastPending = false
   }
@@ -286,10 +302,21 @@ async function refreshCalendar() {
   // 丢弃旧查询及跨天/关键词已变的查询;同一天同一关键词失败才保留旧值。
   if (request !== calendarRequest || context !== calendarContext(getConfig().lessonKeyword)) return
   if (result.available) {
+    calendarPermissionDenied = false
+    calendarError = null
     lessonsToday = result.lessons
     lifetimeLessonIncome = recordLessonIncome(
       new Date().toLocaleDateString('en-CA'), lessonsToday * getConfig().lessonIncome,
     )
+  } else if (result.reason === 'permission_denied') {
+    calendarPermissionDenied = true
+    calendarError = null
+  } else if (result.reason === 'timeout') {
+    calendarPermissionDenied = false
+    calendarError = '读取 Apple 日历超时，已沿用今日上次成功记录。'
+  } else {
+    calendarPermissionDenied = false
+    calendarError = '读取 Apple 日历脚本异常，已沿用今日上次成功记录。'
   }
 }
 
@@ -304,6 +331,11 @@ function buildSnapshot(): AppSnapshot {
     earnings,
     unlockedAchievements: unlocked.map((a) => a.id),
     workMode,
+    diagnostics: {
+      calendarPermissionDenied,
+      calendarError,
+      lastRoastError,
+    },
   }
 }
 

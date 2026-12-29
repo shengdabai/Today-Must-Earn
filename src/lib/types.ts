@@ -42,12 +42,19 @@ export interface EarningsState {
   lifetimeTotal: number // 生涯累计赚到的钱(跨天累积,用于财富进度条)
 }
 
+export interface AppDiagnostics {
+  calendarPermissionDenied: boolean
+  calendarError: string | null
+  lastRoastError: string | null
+}
+
 export interface AppSnapshot {
   config: Config
   monitor: MonitorState
   earnings: EarningsState
   unlockedAchievements: string[]
   workMode: boolean // 当前是否在工作计时
+  diagnostics?: AppDiagnostics
 }
 
 // 渲染层暴露的 API(preload 注入到 window.money)

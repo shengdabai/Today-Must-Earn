@@ -117,7 +117,7 @@ body {
 .huge {
   font-weight: 900;
   letter-spacing: var(--track-tight);
-  line-height: 0.95;
+  line-height: 1.35;
 }
 
 /* 数字:同一套黑体 + 等宽数字宽度,避免跳动;不再使用等宽字体 */
@@ -136,8 +136,20 @@ body {
 .mt-2 { margin-top: var(--space-2); }
 .mb-1 { margin-bottom: var(--space-1); }
 .mb-5 { margin-bottom: var(--space-5); }
-.row-between { display: flex; justify-content: space-between; }
-.icon-btn { cursor: pointer; font-size: var(--text-lg); }
+.row-between { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
+.floating-actions { display: inline-flex; align-items: center; gap: var(--space-1); }
+.icon-btn {
+  appearance: none;
+  background: transparent;
+  border: var(--border-thin) solid transparent;
+  border-radius: var(--radius-control);
+  color: inherit;
+  cursor: pointer;
+  font-size: var(--text-lg);
+  line-height: 1.35;
+  padding: var(--space-0) var(--space-1);
+}
+.icon-btn:hover { border-color: var(--color-border); color: var(--color-text); }
 
 /* —— 悬浮窗 —— */
 .floating {
@@ -158,7 +170,7 @@ body {
 .floating .rate { font-size: var(--text-xs); }
 .floating .roast {
   font-size: var(--text-sm);
-  line-height: 1.3;
+  line-height: 1.35;
   color: var(--color-text);
   background: var(--color-surface);
   border-left: var(--border-accent) solid var(--color-danger);
@@ -171,7 +183,7 @@ body {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.perm-hint { font-size: var(--text-xs); line-height: 1.3; opacity: 0.85; }
+.perm-hint { font-size: var(--text-xs); line-height: 1.35; opacity: 0.92; }
 .floating .status-dot { width: var(--size-status-dot); height: var(--size-status-dot); border-radius: 50%; display: inline-block; margin-right: var(--space-3); }
 
 /* —— 全屏大字报 —— */
@@ -220,7 +232,7 @@ body {
 .roast-banner {
   font-size: var(--text-roast-fullscreen);
   font-weight: 900;
-  line-height: 1.2;
+  line-height: 1.35;
   color: var(--color-text);
 }
 .roast-banner.fishing { color: var(--color-danger); }
@@ -255,8 +267,16 @@ body {
   top: auto; bottom: var(--space-6); border-color: var(--color-danger);
   animation: rise var(--dur-toast) ease;
 }
-.toast .from { font-size: var(--text-xs); color: var(--color-money); letter-spacing: var(--track-label); margin-bottom: var(--space-1); }
-.toast .body { font-size: var(--text-lg); line-height: 1.4; }
+.toast .from { display: block; font-size: var(--text-xs); color: var(--color-money); letter-spacing: var(--track-label); margin-bottom: var(--space-1); }
+.toast .body { display: block; font-size: var(--text-lg); line-height: 1.4; }
+.toast-btn {
+  appearance: none;
+  color: var(--color-text);
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+}
+.toast-btn:hover { filter: brightness(1.06); }
 
 /* —— 设置 —— */
 .settings { padding: var(--space-6); overflow-y: auto; height: 100%; }
@@ -278,7 +298,109 @@ body {
   min-height: var(--size-control);
 }
 .btn.ghost { background: transparent; color: var(--color-text-muted); border: var(--border-thin) solid var(--color-border); }
-.btn:hover { filter: brightness(1.08); }
+.btn:hover:not(:disabled) { filter: brightness(1.08); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* —— 保守现金流里程碑预设 —— */
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: var(--space-3);
+}
+.preset-btn {
+  appearance: none;
+  background: var(--color-surface);
+  border: var(--border-thin) solid var(--color-border);
+  border-radius: var(--radius-card);
+  color: var(--color-text);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  text-align: left;
+  font-family: inherit;
+}
+.preset-btn.active {
+  border-color: var(--color-money);
+  border-width: var(--border-thick);
+}
+.preset-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.preset-title { font-size: var(--text-base); font-weight: 800; color: var(--color-money); line-height: 1.35; }
+.preset-note { font-size: var(--text-xs); color: var(--color-text-muted); line-height: 1.4; }
+
+/* —— 状态横幅 / 空态 / 权限与错误反馈 —— */
+.fs-banners { grid-column: 1 / -1; display: flex; flex-direction: column; gap: var(--space-2); }
+.perm-banner, .error-banner, .draft-banner, .empty-state {
+  border-radius: var(--radius-card);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  padding: var(--space-3) var(--space-4);
+}
+.perm-banner {
+  background: var(--color-danger-tint);
+  border: var(--border-thin) solid var(--color-danger-line);
+  color: var(--color-text);
+}
+.error-banner {
+  background: var(--color-danger-tint);
+  border: var(--border-thick) solid var(--color-danger);
+  color: var(--color-text);
+}
+.draft-banner {
+  background: var(--color-surface);
+  border: var(--border-thin) solid var(--color-money);
+  color: var(--color-money);
+}
+.empty-state {
+  background: var(--color-bg);
+  border: var(--border-thin) dashed var(--color-border);
+  color: var(--color-text);
+}
+.offline-pill {
+  border: var(--border-thin) solid var(--color-money);
+  border-radius: var(--radius-tag);
+  color: var(--color-money);
+  font-size: var(--text-xs);
+  padding: var(--space-1) var(--space-2);
+}
+
+/* —— 本地每日战报卡片弹窗 —— */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgb(var(--rgb-pure-black) / 0.82);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  z-index: 200;
+}
+.share-modal {
+  width: min(560px, 100%);
+  max-height: 92vh;
+  overflow-y: auto;
+  background: var(--color-surface);
+  border: var(--border-thick) solid var(--color-money);
+  border-radius: var(--radius-card);
+  padding: var(--space-5);
+  box-shadow: var(--shadow-toast);
+}
+.share-modal-header { margin-bottom: var(--space-3); }
+.share-modal-header .btn { flex: none; white-space: nowrap; }
+.share-modal-title { font-size: var(--text-xl); line-height: 1.35; }
+.share-canvas-wrap {
+  background: var(--color-bg);
+  border: var(--border-thin) solid var(--color-border);
+  padding: var(--space-2);
+  display: flex;
+  justify-content: center;
+}
+.share-canvas {
+  width: min(100%, 360px);
+  height: auto;
+  display: block;
+}
 
 /* —— 人生模拟器 —— */
 .sim { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
